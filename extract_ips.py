@@ -42,10 +42,11 @@ def normalize_v6_candidate(token: str) -> str | None:
 def get_input_text():
     """Get input: file args, pipe/redirect, or interactive terminal (end to finish).
     Returns (text, is_interactive)."""
-    # 1. file paths on command line
-    if len(sys.argv) > 1:
+    # 1. file paths on command line (skip flags)
+    file_args = [a for a in sys.argv[1:] if not a.startswith('-')]
+    if file_args:
         all_text = []
-        for path in sys.argv[1:]:
+        for path in file_args:
             with open(path, 'r', encoding='utf-8') as f:
                 all_text.append(f.read())
         return '\n'.join(all_text), False
@@ -67,27 +68,31 @@ def get_input_text():
         lines.append(line)
     return '\n'.join(lines), True
 
-USAGE = """Usage: python extract_ips.py [-h] [file ...]
+USAGE = """Usage: python extract_ips.py [-h] [-c] [file ...]
 
 Extract deduplicated IPv4 and IPv6 addresses from text.
 
 Modes:
-  python extract_ips.py              Interactive paste (type "end" to finish)
-  cat log.txt | python extract_ips.py  Pipe / redirect
-  python extract_ips.py file.log      Read from file(s)
+  python extract_ips.py                 Interactive paste (type "end" to finish)
+  python extract_ips.py -c              Interactive + auto-copy to clipboard
+  cat log.txt | python extract_ips.py   Pipe / redirect
+  python extract_ips.py file.log        Read from file(s)
 
 Options:
-  -h, --help   Show this message"""
+  -h, --help       Show this message
+  -c, --clipboard  Copy results to clipboard"""
 
 def main():
     if '-h' in sys.argv or '--help' in sys.argv:
         print(USAGE)
         return
 
-    # one-time mode selection for interactive sessions
-    copy_mode = False
-    files = [a for a in sys.argv[1:]]
-    if not files and sys.stdin.isatty():
+    # clipboard mode via -c / --clipboard flag
+    copy_mode = '-c' in sys.argv or '--clipboard' in sys.argv
+
+    # interactive mode selection (only when no flags and no files, and in terminal)
+    files = [a for a in sys.argv[1:] if not a.startswith('-')]
+    if not files and sys.stdin.isatty() and not copy_mode:
         print("Mode: [0] output only  [1] output + copy to clipboard  (default: 0)",
               file=sys.stderr, end=' ')
         try:
