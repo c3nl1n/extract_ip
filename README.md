@@ -23,7 +23,7 @@ Extract IPv4 and IPv6 addresses from arbitrary text — with deduplication, clip
 
 | Platform | File | Action |
 |----------|------|--------|
-| Windows | `Run.bat` | Double-click → opens in PowerShell |
+| Windows | `Run.bat` | Double-click → prefer PowerShell, fallback cmd |
 | macOS | `Run.command` | Double-click → opens in Terminal ¹ |
 
 ### Command line
@@ -90,10 +90,13 @@ extract_ips/
 
 ## Cross-Platform Clipboard
 
-| Platform | Method |
-|----------|--------|
-| macOS | `pbcopy` (built-in) |
-| Windows | `clip` (built-in) |
+| Platform | Read clipboard | Write clipboard |
+|----------|---------------|-----------------|
+| macOS | — | `pbcopy` (built-in) |
+| Windows | Win32 API (auto, no deps) | `clip` (built-in) |
+
+> On Windows, when launched via `Run.bat` with no files or pipe, the script
+> will automatically read from clipboard — no need to paste manually.
 
 ## License
 

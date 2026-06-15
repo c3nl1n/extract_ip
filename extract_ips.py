@@ -11,6 +11,7 @@ import sys
 import re
 import ipaddress
 import subprocess
+import ctypes
 
 def normalize_v6_candidate(token: str) -> str | None:
     """Normalize candidate to compressed IPv6, or return None on failure."""
@@ -39,8 +40,46 @@ def normalize_v6_candidate(token: str) -> str | None:
                 pass
     return None
 
+def _read_clipboard_windows() -> str:
+    """Read text from Windows clipboard via Win32 API (stdlib only, no deps)."""
+    try:
+        CF_TEXT = 1
+        GMEM_MOVEABLE = 2
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+
+        if not user32.OpenClipboard(0):
+            return ''
+
+        if not user32.IsClipboardFormatAvailable(CF_TEXT):
+            user32.CloseClipboard()
+            return ''
+
+        handle = user32.GetClipboardData(CF_TEXT)
+        if not handle:
+            user32.CloseClipboard()
+            return ''
+
+        ptr = kernel32.GlobalLock(handle)
+        if not ptr:
+            user32.CloseClipboard()
+            return ''
+
+        try:
+            # CF_TEXT uses the system ANSI code page (e.g. GBK on Chinese Windows)
+            data = ctypes.c_char_p(ptr).value
+            if data is None:
+                return ''
+            return data.decode('gbk', errors='replace')
+        finally:
+            kernel32.GlobalUnlock(handle)
+            user32.CloseClipboard()
+    except Exception:
+        return ''
+
+
 def get_input_text():
-    """Get input: file args, pipe/redirect, or interactive terminal (end to finish).
+    """Get input: file args, pipe/redirect, clipboard (Windows), or interactive terminal.
     Returns (text, is_interactive)."""
     # 1. file paths on command line (skip flags)
     file_args = [a for a in sys.argv[1:] if not a.startswith('-')]
@@ -55,7 +94,14 @@ def get_input_text():
     if not sys.stdin.isatty():
         return sys.stdin.read(), False
 
-    # 3. interactive: read line by line until 'end' or 'END'
+    # 3. On Windows, try clipboard auto-read (fixes cmd paste issues)
+    if sys.platform == 'win32':
+        cb_text = _read_clipboard_windows()
+        if cb_text.strip():
+            print(f"[Auto-read {len(cb_text)} chars from clipboard]", file=sys.stderr)
+            return cb_text, False
+
+    # 4. interactive fallback: read line by line until 'end' / 'END' / EOF
     print("Paste text, then type end (or END) on a blank line to finish:", file=sys.stderr)
     lines = []
     while True:
